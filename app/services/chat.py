@@ -4,6 +4,7 @@ from app.schemas.schemas import (
     ChatCreate,
     ExsistingChat
 )
+import logging
 from langchain.messages import HumanMessage, SystemMessage, AIMessage
 from langchain.chat_models import init_chat_model
 from dotenv import load_dotenv
@@ -13,6 +14,7 @@ from app.models.model import (
     History
 )
 
+logger = logging.getLogger(__name__)
 
 def get_chat(chat_id: int, db: session):
     chat = db.query(Chat).filter(Chat.id == chat_id).first()
@@ -28,17 +30,37 @@ def get_history(chat_id, db):
     message_history = []
     histories = db.query(History).filter(History.chat_id == chat_id).all()
     for history in histories:
-        message_history.append(SystemMessage(history.system_message))
-        message_history.append(HumanMessage(history.human_message))
-        message_history.append(AIMessage(history.ai_message))
+        
+        message_history.append({"role":"system", "content":history.system_message})
+        message_history.append({"role":"user", "content":history.human_message})
+        message_history.append({"role":"assistant", "content":history.ai_message})
     return message_history
+
+# def get_full_history(user_id, db):
+#     chat_history = []
+#     chats = db.query(Chat).filter(Chat.user_id == user_id).all()
+#     for chat in chats:
+#         history = get_history(chat.id, db)
+#         chat_history.append({"id":chat.id, "context": chat.context, "content":history})
+#     return chat_history
+
+
+def chat_context(user_id, db):
+    chat_history = []
+    chats = db.query(Chat).filter(Chat.user_id == user_id).all()
+    for chat in chats:
+        history = get_history(chat.id, db)
+        chat_history.append({"id":chat.id, "context": chat.context, "content":history})
+    return chat_history
 
 def chat_with_llm(chat_history:list):
     load_dotenv()
-    llm = init_chat_model("llama-3.3-70b-versatile", model_provider="groq", temperature=0.7, max_tokens=500)
+    llm = init_chat_model("openai/gpt-oss-120b", model_provider="groq", temperature=0.7, max_tokens=500)
     message = chat_history
+    # for chat in llm.stream(message):
+    #     yield chat.content
     response = llm.invoke(message);
-    # response = llm.invoke([HumanMessage(content="hi my name is sandhya")]);
+    # response = llm.invoke([HumanMessage(content="hi my name is sandhya")])
     reply = {
         "content": response.content, 
         "prompt_token": response.usage_metadata["input_tokens"], 
@@ -63,15 +85,17 @@ def chat_create(chat: ChatCreate, db: session):
             user_id = chat.user_id,
             ai_model = "model",
             temp = "temp",
+            context = chat.human_message[:40],
             created_at = datetime.now()
         )
         db.add(existing_chat)
         db.flush()
-
+        
     if existing_chat:
         chat_history.append(SystemMessage(chat.system_message))
         chat_history.append(HumanMessage(chat.human_message))
         response = chat_with_llm(chat_history)
+        chat_id = existing_chat.id
         
         chat_history = History(
             chat_id = existing_chat.id,
@@ -83,11 +107,13 @@ def chat_create(chat: ChatCreate, db: session):
             total_time_taken= response["time_taken"]
             )
 
-
         db.add(chat_history)
         db.flush()
         db.commit()
-        return response["content"]
+
+        data= {"chat_id": chat_id, "response": response["content"]}
+        logger.info("history stored in database")
+        return data
     return "something went wrong"
 
 

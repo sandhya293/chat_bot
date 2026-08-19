@@ -18,6 +18,7 @@ class User(Base):
     name = Column(Text)
     email = Column(Text)
     phone = Column(Integer)
+    password = Column(String)
     create_at = Column(DateTime)
     updated_at = Column(DateTime)
 
@@ -28,6 +29,7 @@ class Chat(Base):
     user_id = Column(Integer, ForeignKey("users.id"))
     ai_model = Column(String)
     temp = Column(String)
+    context = Column(String)
     created_at = Column(DateTime)
 
 

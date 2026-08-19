@@ -6,6 +6,12 @@ class user(BaseModel):
     name: str
     phone: str
     email: str
+    user_id: int = None
+    password: str = None
+
+class Login(BaseModel):
+    email: str
+    password: str
 
 class ChatCreate(BaseModel):
     user_id: int
