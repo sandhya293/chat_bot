@@ -18,6 +18,17 @@ class ChatCreate(BaseModel):
     chat_id: int = None
     system_message: str
     human_message: str
+    project_name: str
+    project_id: str
+
+
+class SourceChatCreate(BaseModel):
+    file_path: str
+    file_type: str
+    user_id: int
+    chat_id: int = None
+    system_message: str
+    human_message: str
 
 class ChatHistory(BaseModel):
     ai_message: str
@@ -30,3 +41,11 @@ class ExsistingChat(BaseModel):
     ai_model: str
     temp: str
     created_at: str
+
+class ProjectUserRequest(BaseModel):
+    file_path: str
+    file_type: str
+    user_id: int
+    user_query: str
+    project_name: str
+    project_id: int = None

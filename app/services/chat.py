@@ -4,6 +4,7 @@ from app.schemas.schemas import (
     ChatCreate,
     ExsistingChat
 )
+import asyncio
 import logging
 from langchain.messages import HumanMessage, SystemMessage, AIMessage
 from langchain.chat_models import init_chat_model
@@ -11,8 +12,12 @@ from dotenv import load_dotenv
 from app.services.user import get_user
 from app.models.model import (
     Chat,
-    History
+    History,
+    Project
 )
+from groq import AsyncGroq
+from ragas.metrics.collections import faithfulness
+from ragas.llms import llm_factory
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +58,18 @@ def chat_context(user_id, db):
         chat_history.append({"id":chat.id, "context": chat.context, "content":history})
     return chat_history
 
+async def evaluate_response(user_query, context, response):
+    llm = llm_factory("openai/gpt-oss-120b", client=AsyncGroq)
+    metric = faithfulness(llm=llm)
+    eval_response = await metric.ascore(
+        user_input = user_query,
+        response = response,
+        retrieved_contexts = context 
+    )
+    return eval_response
+    
+    
+
 def chat_with_llm(chat_history:list):
     load_dotenv()
     llm = init_chat_model("openai/gpt-oss-120b", model_provider="groq", temperature=0.7, max_tokens=500)
@@ -69,7 +86,18 @@ def chat_with_llm(chat_history:list):
         "time_taken": response.response_metadata["token_usage"]["total_time"]}
     return reply
 
-def chat_create(chat: ChatCreate, db: session):
+def project_create(project_id: int, project_name: str,db: session):
+    if project_id:
+        return None
+    project = Project(
+        project_name = project_name
+    )
+    db.add(project)
+    db.flush()
+    db.commit()
+    
+
+def chat_create(chat: ChatCreate,context,user_query , db: session):
     
     if get_user(chat.user_id, db) is None or chat.human_message is None:
         return "user or message not found, create a user first and supply the prompt"
@@ -95,6 +123,7 @@ def chat_create(chat: ChatCreate, db: session):
         chat_history.append(SystemMessage(chat.system_message))
         chat_history.append(HumanMessage(chat.human_message))
         response = chat_with_llm(chat_history)
+        asyncio.run(evaluate_response(user_query, context, response))   
         chat_id = existing_chat.id
         
         chat_history = History(
